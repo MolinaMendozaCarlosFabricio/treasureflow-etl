@@ -1,0 +1,8 @@
+{
+  "eps_metros": 500.0,
+  "eps_radianes": 7.848061528802385e-05,
+  "min_samples": 4,
+  "metric": "haversine",
+  "n_zones": 10,
+  "n_training_points": 2000
+}
