@@ -120,6 +120,47 @@ def get_next_version(material_type_id: str) -> str:
     return f"v1.{count}"
 
 
+def get_active_centroids_for_material(material_type_id: str) -> dict | None:
+    """
+    Devuelve los centroides del modelo activo para un material específico, junto
+    con el eps_meters con que fue entrenado ese modelo.
+
+    Retorna {eps_meters: float, centroids: [{zone_id, centroid_lat, centroid_lng}]}
+    o None si no hay modelo activo para ese material.
+    Usado por reevaluar_modelo_anterior() para re-asignar el batch actual con el
+    modelo anterior sin reentrenarlo.
+    """
+    sql = """
+        SELECT mc.zone_id,
+               mc.centroid_lat,
+               mc.centroid_lng,
+               mv.eps_meters
+        FROM model_centroids mc
+        JOIN model_versions mv ON mc.version_id = mv.id
+        WHERE mv.is_active = TRUE AND mv.material_type_id = %s
+        ORDER BY mc.zone_id
+    """
+    with get_connection() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(sql, (material_type_id,))
+            rows = cur.fetchall()
+
+    if not rows:
+        return None
+
+    return {
+        "eps_meters": float(rows[0]["eps_meters"]),
+        "centroids": [
+            {
+                "zone_id": int(r["zone_id"]),
+                "centroid_lat": float(r["centroid_lat"]),
+                "centroid_lng": float(r["centroid_lng"]),
+            }
+            for r in rows
+        ],
+    }
+
+
 def get_active_centroids() -> list[dict]:
     """
     Devuelve los centroides del modelo activo en memoria.

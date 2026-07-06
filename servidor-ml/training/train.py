@@ -19,13 +19,14 @@ import config
 from db.almacen import (
     fetch_processed_publications,
     get_active_model,
+    get_active_centroids_for_material,
     has_any_model,
     count_total_publications,
     get_next_version,
 )
 from db.transaccional import fetch_material_type_ids
 from training.pca_analysis import preparar_features, serializar_pca
-from training.evaluate import calcular_metricas, evaluar_aprobacion
+from training.evaluate import calcular_metricas, reevaluar_modelo_anterior, evaluar_aprobacion
 from training.register import registrar_modelo, notificar_persona3
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,19 @@ def _verificar_pureza_material(df, labels: np.ndarray) -> None:
         )
 
 
+def _serializar_para_json(d: dict) -> dict:
+    """Convierte valores no serializables (date, Decimal) a string/float para JSONB."""
+    resultado = {}
+    for k, v in d.items():
+        if hasattr(v, "isoformat"):
+            resultado[k] = v.isoformat()
+        elif hasattr(v, "__float__"):
+            resultado[k] = float(v)
+        else:
+            resultado[k] = v
+    return resultado
+
+
 def ejecutar_pipeline_completo(criterion: str) -> bool:
     """
     Pipeline completo de entrenamiento multi-material.
@@ -53,6 +67,9 @@ def ejecutar_pipeline_completo(criterion: str) -> bool:
     DBSCAN corre una sola vez sobre el espacio combinado [x_m, y_m, onehot*W]
     con metric='euclidean'. El peso W garantiza que no se mezclen materiales.
     Luego se registra una model_version separada por cada material presente.
+
+    La aprobación compara nuevo vs anterior REEVALUADO sobre el batch actual,
+    no contra las métricas históricas guardadas del anterior entrenamiento.
 
     Args:
         criterion: 'predictive' | 'preventive' | 'corrective' | 'cold_start'
@@ -127,7 +144,7 @@ def ejecutar_pipeline_completo(criterion: str) -> bool:
         logger.error("Fallo de pureza de material: %s", exc)
         return False
 
-    # 7. Loop por material — métricas, aprobación y registro individual
+    # 7. Loop por material — métricas, reevaluación, aprobación y registro individual
     pca_bytes = serializar_pca(features["pca"])
     materiales_con_clusters = (
         df[df["cluster_id"] != -1]["material_type_id"].astype(str).unique()
@@ -141,7 +158,7 @@ def ejecutar_pipeline_completo(criterion: str) -> bool:
         labels_mat = df_mat["cluster_id"].values
         X_rad_mat = features["X_rad"][mask_mat.values]
 
-        # Centroides para este material
+        # Centroides del modelo nuevo para este material
         centroides = []
         for cid in sorted(set(labels_mat)):
             if cid == -1:
@@ -156,26 +173,59 @@ def ejecutar_pipeline_completo(criterion: str) -> bool:
                 }
             )
 
-        # Métricas usando haversine sobre X_rad (no el espacio euclidiano con W)
-        metricas = calcular_metricas(X_rad_mat, labels_mat, features["explained_var"])
+        # (a) Métricas del modelo nuevo sobre el batch actual
+        metricas_nuevo = calcular_metricas(X_rad_mat, labels_mat, features["explained_var"])
         logger.info(
-            "[%s] silhouette=%.4f pct_outliers=%.2f%% n_zones=%d",
+            "[%s] nuevo — silhouette=%.4f pct_outliers=%.2f%% n_zones=%d",
             material_id[:8],
-            metricas["silhouette_score"],
-            metricas["pct_outliers"] * 100,
-            metricas["n_zones"],
+            metricas_nuevo["silhouette_score"],
+            metricas_nuevo["pct_outliers"] * 100,
+            metricas_nuevo["n_zones"],
         )
 
-        # Comparar con modelo activo previo para este material
+        # (b) Métricas históricas del modelo anterior (guardadas cuando entrenó)
         modelo_activo_mat = get_active_model(material_id)
-        modelo_comparar = None if (is_cold_start or modelo_activo_mat is None) else modelo_activo_mat
-        aprobado, razon_rechazo = evaluar_aprobacion(metricas, modelo_comparar)
+        metricas_prev_historico = dict(modelo_activo_mat) if modelo_activo_mat else None
+
+        # (c) Reevaluación del modelo anterior sobre el batch actual
+        metricas_prev_reevaluado = None
+        if not is_cold_start and modelo_activo_mat is not None:
+            prev_data = get_active_centroids_for_material(material_id)
+            if prev_data:
+                metricas_prev_reevaluado = reevaluar_modelo_anterior(
+                    centroids=prev_data["centroids"],
+                    eps_meters=prev_data["eps_meters"],
+                    X_rad_mat=X_rad_mat,
+                    explained_var=features["explained_var"],
+                )
+                if metricas_prev_reevaluado.get("obsoleto"):
+                    logger.warning(
+                        "[%s] Modelo anterior obsoleto — no asigna ningún punto del batch actual",
+                        material_id[:8],
+                    )
+                else:
+                    logger.info(
+                        "[%s] anterior reevaluado — silhouette=%.4f pct_outliers=%.2f%%",
+                        material_id[:8],
+                        metricas_prev_reevaluado["silhouette_score"],
+                        metricas_prev_reevaluado["pct_outliers"] * 100,
+                    )
+
+        # Decisión de aprobación: nuevo vs anterior REEVALUADO (misma población)
+        aprobado, razon_rechazo = evaluar_aprobacion(metricas_nuevo, metricas_prev_reevaluado)
+
+        # Log de trazabilidad: tres conjuntos de métricas para auditoría posterior
+        comparison_log = {
+            "nuevo": _serializar_para_json(metricas_nuevo),
+            "prev_historico": _serializar_para_json(metricas_prev_historico) if metricas_prev_historico else None,
+            "prev_reevaluado": _serializar_para_json(metricas_prev_reevaluado) if metricas_prev_reevaluado else None,
+        }
 
         version = get_next_version(material_id)
         registrar_modelo(
             material_type_id=material_id,
             version=version,
-            metricas=metricas,
+            metricas=metricas_nuevo,
             criterion=criterion,
             scaler_bytes=b"",
             pca_bytes=pca_bytes,
@@ -183,6 +233,7 @@ def ejecutar_pipeline_completo(criterion: str) -> bool:
             rejection_reason=razon_rechazo,
             centroides=centroides if aprobado else [],
             batch_date=date.today(),
+            comparison_log=comparison_log,
         )
 
         if aprobado:

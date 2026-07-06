@@ -22,12 +22,25 @@ def registrar_modelo(
     rejection_reason: str | None,
     centroides: list[dict],
     batch_date,
+    comparison_log: dict | None = None,
 ) -> int:
     """
     Inserta la nueva versión en model_versions y, si aprobada, sus centroides.
     La desactivación del anterior se filtra por material_type_id.
     Devuelve el id de la fila insertada.
+
+    comparison_log — tres conjuntos de métricas para trazabilidad:
+        {nuevo, prev_historico, prev_reevaluado}
+        Permite distinguir si un rechazo se debe a que el nuevo modelo es peor
+        o a que los datos actuales son intrínsecamente más ruidosos que hace 90 días.
     """
+    import json as _json
+    import psycopg2.extras as _extras
+
+    comparison_log_param = (
+        _extras.Json(comparison_log) if comparison_log is not None else None
+    )
+
     with get_connection() as conn:
         with conn.cursor() as cur:
             if aprobado:
@@ -46,7 +59,7 @@ def registrar_modelo(
                     is_active, approved, rejection_reason,
                     retraining_criterion, batch_date,
                     scaler_artifact, pca_artifact,
-                    material_type_id
+                    material_type_id, comparison_log
                 ) VALUES (
                     %s, %s, %s,
                     %s, %s,
@@ -54,7 +67,7 @@ def registrar_modelo(
                     %s, %s, %s,
                     %s, %s,
                     %s, %s,
-                    %s
+                    %s, %s
                 )
                 RETURNING id
                 """,
@@ -75,6 +88,7 @@ def registrar_modelo(
                     psycopg2_bytes(scaler_bytes),
                     psycopg2_bytes(pca_bytes),
                     material_type_id,
+                    comparison_log_param,
                 ),
             )
             version_id = cur.fetchone()[0]
