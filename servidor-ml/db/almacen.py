@@ -33,7 +33,9 @@ def get_connection_trans():
 def fetch_processed_publications() -> pd.DataFrame:
     """Lee todas las publicaciones limpias de los últimos 90 días desde BD Almacén."""
     sql = """
-        SELECT publication_id, lat, lng, lat_rad, lng_rad, publication_date, batch_date
+        SELECT publication_id, lat, lng, lat_rad, lng_rad,
+               material_type_id::text AS material_type_id,
+               publication_date, batch_date
         FROM processed_publications
         WHERE publication_date >= NOW() - INTERVAL '90 days'
         ORDER BY publication_date DESC
@@ -43,18 +45,18 @@ def fetch_processed_publications() -> pd.DataFrame:
     return df
 
 
-def get_active_model() -> dict | None:
-    """Devuelve la fila activa de model_versions o None si no existe."""
+def get_active_model(material_type_id: str | None = None) -> dict | None:
+    """Devuelve la fila activa de model_versions para el material dado, o None."""
     sql = """
         SELECT id, version, silhouette_score, pca_explained_variance,
-               n_zones, pct_outliers, batch_date
+               n_zones, pct_outliers, batch_date, material_type_id::text AS material_type_id
         FROM model_versions
-        WHERE is_active = TRUE
+        WHERE is_active = TRUE AND material_type_id = %s
         LIMIT 1
     """
     with get_connection() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(sql)
+            cur.execute(sql, (material_type_id,))
             row = cur.fetchone()
     return dict(row) if row else None
 
@@ -108,16 +110,14 @@ def has_any_model() -> bool:
             return cur.fetchone() is not None
 
 
-def get_next_version() -> str:
-    """Genera la siguiente cadena de versión (v1.0, v1.1, v1.2...)."""
-    sql = "SELECT COUNT(*) FROM model_versions"
+def get_next_version(material_type_id: str) -> str:
+    """Genera la siguiente cadena de versión para un material dado (v1.0, v1.1...)."""
+    sql = "SELECT COUNT(*) FROM model_versions WHERE material_type_id = %s"
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(sql)
+            cur.execute(sql, (material_type_id,))
             count = cur.fetchone()[0]
-    major = 1
-    minor = count
-    return f"v{major}.{minor}"
+    return f"v1.{count}"
 
 
 def get_active_centroids() -> list[dict]:
@@ -130,11 +130,12 @@ def get_active_centroids() -> list[dict]:
                mc.centroid_lat,
                mc.centroid_lng,
                mv.version,
-               mv.eps_meters
+               mv.eps_meters,
+               mv.material_type_id::text AS material_type_id
         FROM model_centroids mc
         JOIN model_versions mv ON mc.version_id = mv.id
         WHERE mv.is_active = TRUE
-        ORDER BY mc.zone_id
+        ORDER BY mv.material_type_id, mc.zone_id
     """
     with get_connection() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:

@@ -17,6 +17,16 @@ def get_connection():
     )
 
 
+def fetch_material_type_ids() -> list[str]:
+    """Lee todos los UUIDs de material_types desde BD Transaccional."""
+    sql = "SELECT id::text FROM material_types ORDER BY id"
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            rows = cur.fetchall()
+    return [row[0] for row in rows]
+
+
 def fetch_daily_zone_stats(target_date) -> dict:
     """
     Consulta publicaciones de residuos completadas del día anterior en BD Transaccional.

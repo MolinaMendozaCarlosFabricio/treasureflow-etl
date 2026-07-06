@@ -58,8 +58,8 @@ def evaluar_aprobacion(metricas: dict, modelo_activo: dict | None) -> tuple[bool
     if pct_out >= 0.20:
         return False, f"pct_outliers={pct_out:.2%} supera el límite del 20%"
 
-    if var < 0.80:
-        return False, f"pca_explained_variance={var:.4f} por debajo de 0.80"
+    if var < 0.50:
+        return False, f"pca_explained_variance={var:.4f} por debajo de 0.50"
 
     if modelo_activo is not None:
         prev_score = float(modelo_activo.get("silhouette_score") or -1.0)

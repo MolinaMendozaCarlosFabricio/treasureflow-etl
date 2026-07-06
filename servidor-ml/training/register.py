@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 def registrar_modelo(
+    material_type_id: str,
     version: str,
     metricas: dict,
     criterion: str,
@@ -24,13 +25,16 @@ def registrar_modelo(
 ) -> int:
     """
     Inserta la nueva versión en model_versions y, si aprobada, sus centroides.
+    La desactivación del anterior se filtra por material_type_id.
     Devuelve el id de la fila insertada.
     """
     with get_connection() as conn:
         with conn.cursor() as cur:
             if aprobado:
                 cur.execute(
-                    "UPDATE model_versions SET is_active = FALSE WHERE is_active = TRUE"
+                    "UPDATE model_versions SET is_active = FALSE "
+                    "WHERE is_active = TRUE AND material_type_id = %s",
+                    (material_type_id,),
                 )
 
             cur.execute(
@@ -41,14 +45,16 @@ def registrar_modelo(
                     n_zones, pct_outliers, n_training_points,
                     is_active, approved, rejection_reason,
                     retraining_criterion, batch_date,
-                    scaler_artifact, pca_artifact
+                    scaler_artifact, pca_artifact,
+                    material_type_id
                 ) VALUES (
                     %s, %s, %s,
                     %s, %s,
                     %s, %s, %s,
                     %s, %s, %s,
                     %s, %s,
-                    %s, %s
+                    %s, %s,
+                    %s
                 )
                 RETURNING id
                 """,
@@ -68,6 +74,7 @@ def registrar_modelo(
                     batch_date,
                     psycopg2_bytes(scaler_bytes),
                     psycopg2_bytes(pca_bytes),
+                    material_type_id,
                 ),
             )
             version_id = cur.fetchone()[0]
