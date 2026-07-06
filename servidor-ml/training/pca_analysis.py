@@ -3,6 +3,7 @@ import pickle
 import numpy as np
 import pandas as pd
 from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
 
 EARTH_RADIUS_M = 6_371_000
 
@@ -42,10 +43,16 @@ def preparar_features(df: pd.DataFrame, eps_meters: float) -> dict:
     for row_idx, mat in enumerate(material_ids):
         onehot[row_idx, mat_index[mat]] = 1.0
 
+    # StandardScaler antes de PCA: x_m/y_m están en metros (varianza ~10^7),
+    # los one-hot tienen varianza < 1 — sin escalar, la geografía domina y la
+    # varianza explicada es trivialmente ~1.0 sin aportar información real.
+    # El scaler es SOLO para este cálculo; X_combined (DBSCAN) queda en metros.
     X_pca_input = np.column_stack([x_m, y_m, onehot])
+    scaler_pca = StandardScaler()
+    X_pca_scaled = scaler_pca.fit_transform(X_pca_input)
     n_components = min(2, X_pca_input.shape[1], X_pca_input.shape[0])
     pca = PCA(n_components=n_components)
-    pca.fit(X_pca_input)
+    pca.fit(X_pca_scaled)
     explained_var = float(pca.explained_variance_ratio_.sum())
 
     # W asegura que cualquier par de puntos con distinto material tenga
