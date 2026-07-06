@@ -1,0 +1,10 @@
+{
+  "n_requests": 100,
+  "latencia_media_ms": 705.02,
+  "latencia_p50_ms": 690.88,
+  "latencia_p95_ms": 837.56,
+  "latencia_p99_ms": 956.99,
+  "latencia_min_ms": 665.6,
+  "latencia_max_ms": 1042.39,
+  "latencia_stdev_ms": 56.08
+}
