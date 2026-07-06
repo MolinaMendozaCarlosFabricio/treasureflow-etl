@@ -1,8 +1,19 @@
 {
   "eps_metros": 500.0,
-  "eps_radianes": 7.848061528802385e-05,
+  "W": 707.1067811865474,
   "min_samples": 4,
-  "metric": "haversine",
-  "n_zones": 10,
-  "n_training_points": 2000
+  "metric": "euclidean",
+  "n_materials": 6,
+  "n_zones_global": 52,
+  "n_training_points": 2000,
+  "lat_ref": 16.759346333699998,
+  "lng_ref": -93.12035175545,
+  "dbcv_por_material": {
+    "1be3bf83-8b1a-421c-8474-a72785bf80b5": 0.6982973466550885,
+    "2e532ca8-c6de-465d-af27-c2465b74f14c": 0.8480346448619135,
+    "37962e6b-8f0a-4dd7-9e5d-0db74d021313": 0.7995979855156465,
+    "918a523e-655b-4f53-bd86-2d43c2618be5": 0.7806029075896455,
+    "caa8cf7a-d5f6-4ae6-a9aa-ea92bdf4b334": 0.810139369397739,
+    "e78a20e5-a69d-4edb-bf50-33831f9aae6e": 0.8056262809622196
+  }
 }
