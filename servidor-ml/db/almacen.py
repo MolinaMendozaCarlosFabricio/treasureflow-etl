@@ -204,7 +204,7 @@ def save_inference_log(
     pub_id = None
     if publication_id:
         try:
-            pub_id = _uuid.UUID(str(publication_id))
+            pub_id = str(_uuid.UUID(str(publication_id)))
         except ValueError:
             pub_id = None
 
