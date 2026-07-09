@@ -223,3 +223,29 @@ Verifica que el servicio esté activo e indica los modelos cargados en memoria p
 
 `mode: "no_model"` y `active_versions: {}` indican que el servicio aún no tiene centroides
 cargados (antes del primer entrenamiento aprobado).
+
+---
+
+## Pruebas automatizadas
+
+El proyecto incluye una suite de tests con `pytest` y `FastAPI TestClient` que cubre los 5
+casos principales de la colección Postman. No requieren BD ni servidor levantado — los tests
+mockean `save_inference_log` y `get_inference_history` directamente.
+
+**Ejecutar desde `servidor-ml/`:**
+
+```bash
+pytest tests/test_inference_api.py -v
+```
+
+| # | Nombre | Descripción |
+|---|---|---|
+| 1 | `test_inferencia_valida` | POST válido con centroide inyectado → 200, campos presentes |
+| 2 | `test_payload_incompleto` | Omitir `lng` → 422, `"lng"` aparece en `detail` |
+| 3 | `test_tipo_incorrecto` | `lat="dieciseis"` → 422, `"lat"` aparece en `detail` |
+| 4 | `test_historial_200` | GET `/history?limit=10&offset=0` → 200, `total` y `results` presentes |
+| 5 | `test_historial_paginacion_vacia` | GET con `offset=999999` → 200, `results=[]`, `total` es int |
+
+> **Nota test 5:** `results` es `[]` de forma intencional — el mock retorna `(3, [])`, simulando
+> que existen 3 registros en BD pero ninguno cae en la página solicitada. `total=3` confirma que
+> el conteo real se reporta aunque la página esté vacía.
