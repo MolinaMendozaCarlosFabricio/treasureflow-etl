@@ -74,6 +74,7 @@ def assign_zone_endpoint(request: InferenceRequest) -> InferenceResponse:
         distance_meters=result["distance_meters"],
         assigned=result["assigned"],
         model_version=model_version,
+        material_type_id=request.material_type_id,
     )
 
     return InferenceResponse(**result)

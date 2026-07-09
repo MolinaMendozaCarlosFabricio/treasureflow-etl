@@ -193,20 +193,27 @@ def save_inference_log(
     distance_meters: float | None,
     assigned: bool,
     model_version: str | None,
+    material_type_id: str | None = None,
 ) -> None:
     """Inserta una fila en inference_log (BD Almacén)."""
     sql = """
         INSERT INTO inference_log
-            (publication_id, lat, lng, zone_id, distance_meters, assigned, model_version)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
+            (publication_id, lat, lng, zone_id, distance_meters, assigned,
+             model_version, material_type_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
     """
     import uuid as _uuid
-    pub_id = None
-    if publication_id:
+
+    def _to_uuid_str(val: str | None) -> str | None:
+        if not val:
+            return None
         try:
-            pub_id = str(_uuid.UUID(str(publication_id)))
+            return str(_uuid.UUID(str(val)))
         except ValueError:
-            pub_id = None
+            return None
+
+    pub_id = _to_uuid_str(publication_id)
+    mat_id = _to_uuid_str(material_type_id)
 
     # NUMERIC(8,2) max is 999999.99; clamp to avoid overflow for distant points
     _DIST_MAX = 999_999.99
@@ -215,7 +222,7 @@ def save_inference_log(
 
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(sql, (pub_id, lat, lng, zone_id, distance_meters, assigned, model_version))
+            cur.execute(sql, (pub_id, lat, lng, zone_id, distance_meters, assigned, model_version, mat_id))
         conn.commit()
 
 
@@ -225,6 +232,7 @@ def get_inference_history(
     zone_id: int | None = None,
     assigned: bool | None = None,
     from_date: str | None = None,
+    material_type_id: str | None = None,
 ) -> tuple[int, list[dict]]:
     """
     Devuelve (total, resultados) del inference_log con filtros opcionales.
@@ -242,6 +250,9 @@ def get_inference_history(
     if from_date:
         conditions.append("inferred_at >= %s::date")
         params.append(from_date)
+    if material_type_id is not None:
+        conditions.append("material_type_id = %s::uuid")
+        params.append(material_type_id)
 
     where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
 
@@ -253,7 +264,9 @@ def get_inference_history(
             cur.execute(
                 f"""
                 SELECT id, publication_id, lat, lng, zone_id,
-                       distance_meters, assigned, model_version, inferred_at
+                       distance_meters, assigned, model_version,
+                       material_type_id::text AS material_type_id,
+                       inferred_at
                 FROM inference_log
                 {where}
                 ORDER BY inferred_at DESC

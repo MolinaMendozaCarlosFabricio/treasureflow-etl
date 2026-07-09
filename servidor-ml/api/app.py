@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from fastapi import FastAPI
 from inference.loader import load_centroids_from_db
-from api.routes import inference, history, model, health
+from api.routes import inference, history, model, health, training
 
 app = FastAPI(
     title="TreasureFlow ML API",
@@ -22,6 +22,7 @@ app = FastAPI(
 app.include_router(inference.router, prefix="/inference", tags=["Inferencia"])
 app.include_router(history.router, prefix="/inference", tags=["Historial"])
 app.include_router(model.router, tags=["Modelo"])
+app.include_router(training.router, prefix="/training", tags=["Entrenamiento"])
 app.include_router(health.router, tags=["Health"])
 
 

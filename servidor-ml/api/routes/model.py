@@ -21,8 +21,10 @@ router = APIRouter()
 def reload_model() -> dict:
     load_centroids_from_db()
     state = get_state()
+    n_zones_total = sum(len(v) for v in state["centroids_by_material"].values())
     return {
         "status": "ok",
-        "version_loaded": state["active_version"],
-        "n_zones": len(state["centroids"]),
+        "active_versions": state["active_versions"],
+        "n_materials": len(state["centroids_by_material"]),
+        "n_zones_total": n_zones_total,
     }

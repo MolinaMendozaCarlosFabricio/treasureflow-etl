@@ -12,13 +12,15 @@ router = APIRouter()
 @router.get(
     "/health",
     summary="Estado del servicio",
-    description="Verifica que el servicio esté activo e indica el modelo cargado en memoria.",
+    description="Verifica que el servicio esté activo e indica los modelos cargados en memoria.",
 )
 def health() -> dict:
     state = get_state()
+    n_zones_total = sum(len(v) for v in state["centroids_by_material"].values())
     return {
         "status": "ok",
-        "active_model": state["active_version"],
-        "n_zones_in_memory": len(state["centroids"]),
-        "mode": "normal" if state["centroids"] else "no_model",
+        "active_versions": state["active_versions"],
+        "n_materials": len(state["centroids_by_material"]),
+        "n_zones_total": n_zones_total,
+        "mode": "normal" if state["centroids_by_material"] else "no_model",
     }
