@@ -5,6 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from fastapi import FastAPI
 from inference.loader import load_centroids_from_db
+from messaging.consumer import start_consumer_thread
 from api.routes import inference, history, model, health, training
 
 app = FastAPI(
@@ -29,3 +30,4 @@ app.include_router(health.router, tags=["Health"])
 @app.on_event("startup")
 async def startup_event():
     load_centroids_from_db()
+    start_consumer_thread()

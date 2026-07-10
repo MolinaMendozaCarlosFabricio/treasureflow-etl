@@ -60,7 +60,10 @@ def _serializar_para_json(d: dict) -> dict:
     return resultado
 
 
-def ejecutar_pipeline_completo(criterion: str) -> bool:
+def ejecutar_pipeline_completo(
+    criterion: str,
+    material_type_id: str | None = None,
+) -> bool:
     """
     Pipeline completo de entrenamiento multi-material.
 
@@ -73,6 +76,9 @@ def ejecutar_pipeline_completo(criterion: str) -> bool:
 
     Args:
         criterion: 'predictive' | 'preventive' | 'corrective' | 'cold_start'
+        material_type_id: si se provee, solo se registra/evalúa ese material.
+            Útil para reentrenamiento correctivo disparado por el observer
+            cuando la deriva afecta a un material específico.
 
     Retorna True si al menos un material fue aprobado.
     """
@@ -151,6 +157,17 @@ def ejecutar_pipeline_completo(criterion: str) -> bool:
     )
 
     any_approved = False
+
+    # Filtrar por material si el reentrenamiento fue disparado para uno específico
+    if material_type_id is not None:
+        materiales_con_clusters = [
+            m for m in materiales_con_clusters if str(m) == str(material_type_id)
+        ]
+        if not materiales_con_clusters:
+            logger.warning(
+                "Material %s no tiene clusters en el batch actual. Abortando.", material_type_id
+            )
+            return False
 
     for material_id in materiales_con_clusters:
         mask_mat = df["material_type_id"].astype(str) == material_id

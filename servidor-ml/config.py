@@ -32,6 +32,9 @@ ML_API_RELOAD_URL = os.getenv("ML_API_RELOAD_URL", "http://localhost:8000/reload
 # --- Canal PostgreSQL para corrective trigger ---
 ML_NOTIFY_CHANNEL = os.getenv("ML_NOTIFY_CHANNEL", "alerta_modelo")
 
+# --- RabbitMQ ---
+RABBITMQ_URL = os.getenv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672")
+
 # --- Cold start ---
 COLD_START_UMBRAL = 50
 COLD_START_MIN_SAMPLES = 3
