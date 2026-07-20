@@ -1,0 +1,37 @@
+services:
+  ml-api:
+    build: .
+    container_name: treasureflow-ml-api
+    ports:
+      - "${ML_API_PORT:-8000}:8000"
+    env_file: .env
+    environment:
+      ML_API_RELOAD_URL: "http://ml-api:8000/reload-model"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  ml-batch:
+    build: .
+    container_name: treasureflow-ml-batch
+    command: ["python", "scheduler/batch_job.py"]
+    env_file: .env
+    environment:
+      ML_API_RELOAD_URL: "http://ml-api:8000/reload-model"
+    restart: unless-stopped
+    depends_on:
+      - ml-api
+
+  ml-observer:
+    build: .
+    container_name: treasureflow-ml-observer
+    command: ["python", "scheduler/observer.py"]
+    env_file: .env
+    restart: unless-stopped
+    depends_on:
+      - ml-api

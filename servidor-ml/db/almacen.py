@@ -18,18 +18,6 @@ def get_connection():
         password=config.DB_ALMACEN_PASSWORD,
     )
 
-
-def get_connection_trans():
-    """Conexión a BD Transaccional. Solo usada por observer.py para LISTEN."""
-    return psycopg2.connect(
-        host=config.DB_TRANS_HOST,
-        port=config.DB_TRANS_PORT,
-        database=config.DB_TRANS_NAME,
-        user=config.DB_TRANS_USER,
-        password=config.DB_TRANS_PASSWORD,
-    )
-
-
 def fetch_processed_publications() -> pd.DataFrame:
     """Lee todas las publicaciones limpias de los últimos 90 días desde BD Almacén."""
     sql = """
